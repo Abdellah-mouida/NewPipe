@@ -15,10 +15,16 @@ import android.os.Environment;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
@@ -27,6 +33,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult;
+import androidx.core.graphics.ColorUtils;
 import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -41,6 +48,9 @@ import androidx.preference.PreferenceManager;
 import com.evernote.android.state.State;
 import com.livefront.bridge.Bridge;
 import com.nononsenseapps.filepicker.Utils;
+
+import eightbitlab.com.blurview.BlurTarget;
+import eightbitlab.com.blurview.BlurView;
 
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
@@ -286,7 +296,7 @@ public class DownloadDialog extends DialogFragment
                     + "inflater = [" + inflater + "], container = [" + container + "], "
                     + "savedInstanceState = [" + savedInstanceState + "]");
         }
-        return inflater.inflate(R.layout.download_dialog, container);
+        return inflater.inflate(R.layout.download_dialog, container, false);
     }
 
     @Override
@@ -354,6 +364,77 @@ public class DownloadDialog extends DialogFragment
             }
             return false;
         });
+    }
+
+    private BlurTarget ensureBlurTarget() {
+        final Activity activity = getActivity();
+        if (activity == null) {
+            return null;
+        }
+        final ViewGroup contentRoot = activity.findViewById(android.R.id.content);
+        if (contentRoot == null) {
+            return null;
+        }
+        for (int i = 0; i < contentRoot.getChildCount(); i++) {
+            final View child = contentRoot.getChildAt(i);
+            if (child instanceof BlurTarget) {
+                return (BlurTarget) child;
+            }
+        }
+        final BlurTarget target = new BlurTarget(activity);
+        while (contentRoot.getChildCount() > 0) {
+            final View child = contentRoot.getChildAt(0);
+            final ViewGroup.LayoutParams childParams = child.getLayoutParams();
+            contentRoot.removeViewAt(0);
+            target.addView(child, childParams);
+        }
+        contentRoot.addView(target, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return target;
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (getDialog() == null) {
+            return;
+        }
+        final Window window = getDialog().getWindow();
+        if (window == null) {
+            return;
+        }
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        final WindowManager.LayoutParams attributes = window.getAttributes();
+        final int dialogWidth = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+        attributes.width = dialogWidth;
+        attributes.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        attributes.gravity = Gravity.CENTER;
+        attributes.dimAmount = 0.38f;
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setAttributes(attributes);
+        window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
+
+        final View dialogView = getView();
+        final Activity activity = getActivity();
+        if (dialogView == null || activity == null) {
+            return;
+        }
+        final BlurView blurView = dialogView.findViewById(R.id.download_dialog_blur);
+        final BlurTarget target = ensureBlurTarget();
+        if (blurView == null || target == null) {
+            return;
+        }
+        blurView.setupWith(target).setBlurRadius(22f);
+        final TypedValue glassValue = new TypedValue();
+        int glassColor = 0xE61B1F2A;
+        if (requireContext().getTheme().resolveAttribute(R.attr.npColorGlass, glassValue, true)) {
+            glassColor = glassValue.resourceId != 0
+                    ? androidx.core.content.ContextCompat.getColor(requireContext(),
+                    glassValue.resourceId) : glassValue.data;
+        }
+        blurView.setOverlayColor(ColorUtils.setAlphaComponent(glassColor, 176));
+        blurView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        blurView.setClipToOutline(true);
     }
 
     @Override
@@ -1053,6 +1134,8 @@ public class DownloadDialog extends DialogFragment
                 psName = Postprocessing.ALGORITHM_M4A_NO_DASH;
             } else if (selectedStream.getFormat() == MediaFormat.WEBMA_OPUS) {
                 psName = Postprocessing.ALGORITHM_OGG_FROM_WEBM_DEMUXER;
+            } else if (selectedStream.getFormat() == MediaFormat.MP3) {
+                psName = Postprocessing.ALGORITHM_MP3_METADATA;
             }
         } else if (checkedRadioButtonId == R.id.video_button) {
             kind = 'v';
