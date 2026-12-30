@@ -24,7 +24,6 @@ core = "1.19.1"
 coroutines = "1.11.0"
 desugar = "2.1.5"
 documentfile = "1.1.0"
-dimezis-blurview = { module = "com.github.Dimezis:BlurView", version.ref = "blurview" }
 espresso = "3.7.0"
 exoplayer = "2.19.1"
 fragment = "1.9.1"
@@ -83,6 +82,7 @@ webkit = "1.15.0" # New versions require minSdk 24
 work = "2.11.2" # New versions require minSdk 24
 
 [libraries]
+dimezis-blurview = { module = "com.github.Dimezis:BlurView", version.ref = "blurview" }
 acra-core = { module = "ch.acra:acra-core", version.ref = "acra" }
 android-desugar = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 androidx-activity = { module = "androidx.activity:activity-compose", version.ref = "activity" }
