@@ -1,4 +1,4 @@
-name: Build and publish NewPipe v1.0.10
+name: Build and publish NewPipe release
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-newpipe-v1.0.10
+  group: publish-newpipe-release
   cancel-in-progress: false
 
 jobs:
@@ -91,10 +91,21 @@ jobs:
         if: steps.signing.outputs.enabled != 'true'
         run: ./gradlew --no-daemon assembleContinuous --stacktrace
 
+      - name: Read release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_name=$(grep '^const val NEWPIPE_VERSION_NAME = ' buildSrc/src/main/kotlin/ProjectConfig.kt | cut -d '"' -f 2)
+          test -n "$version_name"
+          echo "name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version_name" >> "$GITHUB_OUTPUT"
+
       - name: Prepare APK and source ZIP
         id: assets
         env:
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -106,73 +117,75 @@ jobs:
             test -n "$apk"
             test -n "$aab"
             "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
-            cp "$apk" release-assets/NewPipe-v1.0.10.apk
-            cp "$aab" release-assets/NewPipe-v1.0.10.aab
+            cp "$apk" release-assets/NewPipe-v${VERSION_NAME}.apk
+            cp "$aab" release-assets/NewPipe-v${VERSION_NAME}.aab
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           else
             apk="$(find app/build/outputs/apk/continuous -maxdepth 1 -type f -name '*.apk' -print -quit)"
             test -n "$apk"
-            cp "$apk" release-assets/NewPipe-v1.0.10.apk
+            cp "$apk" release-assets/NewPipe-v${VERSION_NAME}.apk
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
 
-          git archive --format=zip --output=release-assets/NewPipe-v1.0.10-source.zip HEAD
-          (cd release-assets && sha256sum NewPipe-v1.0.10.apk NewPipe-v1.0.10-source.zip > SHA256SUMS.txt)
-          if [[ -f release-assets/NewPipe-v1.0.10.aab ]]; then
-            (cd release-assets && sha256sum NewPipe-v1.0.10.aab >> SHA256SUMS.txt)
+          git archive --format=zip --output=release-assets/NewPipe-v${VERSION_NAME}-source.zip HEAD
+          (cd release-assets && sha256sum NewPipe-v${VERSION_NAME}.apk NewPipe-v${VERSION_NAME}-source.zip > SHA256SUMS.txt)
+          if [[ -f release-assets/NewPipe-v${VERSION_NAME}.aab ]]; then
+            (cd release-assets && sha256sum NewPipe-v${VERSION_NAME}.aab >> SHA256SUMS.txt)
           fi
 
       - name: Publish GitHub release and attach APK
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
           PRERELEASE: ${{ steps.assets.outputs.prerelease }}
         shell: bash
         run: |
           set -euo pipefail
 
           if [[ "$PRERELEASE" == "true" ]]; then
-            cat > release-notes.md <<'NOTES'
-          Unofficial NewPipe UI fork release 1.0.10.
+            cat > release-notes.md <<NOTES
+          Unofficial NewPipe UI fork release $VERSION_NAME.
 
           This package was built with the Continuous variant and is debug-signed because production signing secrets were not configured. Android may require uninstalling another NewPipe build before installing it. The source ZIP and SHA256 checksums are attached.
           NOTES
           else
-            cat > release-notes.md <<'NOTES'
-          Unofficial NewPipe UI fork release 1.0.10.
+            cat > release-notes.md <<NOTES
+          Unofficial NewPipe UI fork release $VERSION_NAME.
 
           Production-signed APK and AAB. The source ZIP and SHA256 checksums are attached.
           NOTES
           fi
 
-          if gh release view v1.0.10 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit v1.0.10 \
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NewPipe v1.0.10" \
+              --title "NewPipe $RELEASE_TAG" \
               --notes-file release-notes.md
-            gh release upload v1.0.10 release-assets/* \
+            gh release upload "$RELEASE_TAG" release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
               --clobber
           elif [[ "$PRERELEASE" == "true" ]]; then
-            gh release create v1.0.10 release-assets/* \
+            gh release create "$RELEASE_TAG" release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NewPipe v1.0.10" \
+              --title "NewPipe $RELEASE_TAG" \
               --prerelease \
               --latest=false \
               --notes-file release-notes.md
           else
-            gh release create v1.0.10 release-assets/* \
+            gh release create $RELEASE_TAG release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NewPipe v1.0.10" \
+              --title "NewPipe $RELEASE_TAG" \
               --notes-file release-notes.md
           fi
 
       - name: Upload release assets as workflow artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: NewPipe-v1.0.10-release-assets
+          name: NewPipe-v${{ steps.version.outputs.name }}-release-assets
           path: release-assets/*
           if-no-files-found: error
           retention-days: 30
