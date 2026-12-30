@@ -5,7 +5,12 @@ on:
     branches:
       - premium
     paths:
-      - buildSrc/src/main/kotlin/ProjectConfig.kt
+      - buildSrc/**
+      - gradle/**
+      - app/build.gradle.kts
+      - build.gradle.kts
+      - settings.gradle.kts
+      - .github/workflows/publish-v1.0.10.yml
   workflow_dispatch:
 
 permissions:
